@@ -1,0 +1,94 @@
+Chapter 1 Inferential knowledge and logical dependence 
+
+Two kinds of knowledge: direct and indirect
+Two kinds of dependence-relations: causal and logical Propositions the objects of belief
+Relations of logical dependence not known through observation Analytic truth and analytic knowledge
+Analytic knowledge is always knowledge of dependence-relations. Knowledge vs. awareness
+Truths, not objects, the objects of explanation Causal relations known through observation
+All theoretical knowledge inferential but not vice versa Theories and theoretical knowledge
+All knowledge justified true belief but not vice versa Propositions the objects of belief
+Knowledge vs. awareness Causal vs. logical necessity The concept of evidence
+Causal series, structure-preserving series, and information-bearing series Information?
+evidence
+Information-transmission as the basis of knowledge Causation the essence of temporal precedence
+Continuity the essence of causation and information-transmission
+
+
+Chapter 2 Deduction, induction, and the conditional nature of scientific knowledge Entailment and deductive inference
+Confirmation and inductive inference Four principles of logic
+Entailment?  maximal confirmation
+Confirmation-relations non-objectual in nature Conditionals
+Laws of nature often given by universal generalizations
+The scope of natural law not confined to actual or even possible objects Knowledge of the imperceptible identical with knowledge of conditional truth Three kinds of imperceptibles
+The epistemic function of natural law Laws vs. singular truths
+Laws sometimes given by place- and time-sensitive truths Meaningful generalizations have a systemic basis
+
+Chapter 3 Causation
+Causation a relation between events, not objects Conditions identical with event-patterns
+So-called changes typically identical with meta-changes Explanation, prediction, and control
+Stable-event patterns a prerequisite for explanation-identification Freud on causation in relation to the development of mental illness Psychological overdetermination
+Threshold effects and the analog-digital distinction Counterfactual conditionals
+David Lewis s analysis of counterfactuals Program-causality
+Causal redundancy in relation to counterfactuals The Counterfactual Analysis of Causality (CAC) The motivation for CAC
+CAC evaluated Problems with CACD
+(i)  Explained
+
+(ii)  explained
+(iii)  Explained
+Summary of our discussion of The Counterfactual Analysis of Causality (CAC)
+
+Chapter 4 The Regularity Analysis of Causation The Regularity Analysis of Causation stated Hume s argument for this analysis (first version) Hume s argument for this view (second version) The fallacy embodied in Hume s analysis Part 1 The fallacy embodied in Hume s analysis Part 2
+The fallacy embodied in Hume s analysis Part 3: The Concept of a Hume-world and its uselessness in the way of supporting Hume s analysis
+Hume s argument for this claim
+Hume worlds observationally different from their non-Humean counterparts Three additional objections to the Regularity Analysis of Causation Explanation of Problem #1
+Explanation of Problem #2 Explanation of Problem #3
+
+Chapter 5 Causation to be understood in terms of the shortcomings of the deductive-nomological model of scientific explanation
+The deductive-nomological model of explanation (DN) Problems with DN
+Nomic vs. accidental generalizations
+How DN-advocates deal with the distinction between nomic and accidental generalizations DN viciously circular if it requires laws to support counterfactuals
+Additional DN-internal vicious circularity Some problems with this analysis
+Causal knowledge as differential knowledge Causation as proportionality restoration Physical laws as regularities of proportion
+Explanation of the fact that statistics tend to track causal substructure The instantaneousness of the interval between cause and effect Natural Laws dispositive of, but not identical with, regularities
+How we know what causes what
+
+Knowledge-why=high-resolution knowledge-what
+Singular causation and the falsity of the Deductive-Nomological Model of explanation
+The failure of the Deductive-Nomological model in connection with psychological explanation DN in relation to statistical explanation
+Delimiting DN s sphere of application The Raven-Paradox
+Hempel s solution
+The problem with Hempel s solution The actual solution to the Raven Paradox
+The Raven-paradox a by-product of the Regularity Analysis
+
+Chapter 6 The Problem of Induction What is the problem of induction?
+The problem with the problem of induction No such thing as enumerative induction
+(1)  Defended
+(2)  Defended
+Discontinuity-elimination the essence of explanation
+Inductive knowledge as knowledge of continuities of continuities The justification for Inference to the Best Explanation
+The justification for Inference to the Best Explanation (continued) Finalizing the justification for Inference to the Best Explanation The Concept of Natural Law in relation to the problem of induction Objects as causal series
+
+Chapter 7 Determinism, implementation-indeterminism, and the nature of natural laws  Determinism  defined
+The first reason why determinism doesn't entail complete predictability: Interference effects Laplace s Thesis
+Why the existence of the unknown must be granted
+Second reason why determinism doesn't entail complete predictability: No way to predict how knowledge will grow
+Supervenience Supervenience?identity
+Psychological supervenience difference from other kinds of supervenience
+
+Bound by physical law? explained by physical law Software-determinism? statistical determinism Implementation-determinism? program-determinism
+Probability in relation to higher-order mechanisms Statistical trends reflective of, but distinct from, probabilities Evidence of probabilities vs. actual probabilities
+Conclusion of Chapter 7
+
+Chapter 8 Measurement Measurement vs. enumeration
+Relativization to a standard the essence of measurement Relative vs. absolute length
+Three axioms of measurement-theory Scalar quantities vs. vector quantities
+Scalar magnitudes identical with one-dimensional manifolds Congruence
+n-dimensional congruence
+The use of provisional metrical standards and approximate physical laws Triangulation and precisification
+Precisification in relation to magnitudes other than length Summary of findings
+Synchronic vs. diachronic measurements Metrical Conventionalism
+Extensive vs. intensive magnitudes
+Relativity Theory and the non-additivity of scalar quantities Direct measurements always yield rational numbers
+Nomic Conventionalism This argument refuted
+Conventionalism vs. Strict Conventionalism
+Conventionalism inconsistent with the desideratum that causal anomalies be eliminated Conclusion of the present work
