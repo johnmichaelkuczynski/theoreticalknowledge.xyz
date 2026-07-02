@@ -318,6 +318,7 @@ export default function DocumentContent({
           onRewrite={handleRewrite}
           onCreateStudyGuide={handleCreateStudyGuide}
           onTestMe={handleTestMe}
+          onCreatePodcast={handleCreatePodcast}
           onHighlight={handleHighlight}
           onClear={clearSelection}
         />
