@@ -1,0 +1,2 @@
+- [Shared DB with legacy tables](shared-db-legacy-tables.md) — `npm run db:push` can hang on interactive rename prompts; use direct `psql "$DATABASE_URL"` SQL for new tables when that happens.
+- [Podcast feature: Azure TTS](podcast-azure-tts.md) — user asked for "Alloy" voice (OpenAI) but we use Azure Neural voices instead; script gen (LLM) and audio gen (Azure TTS) are separate steps.
