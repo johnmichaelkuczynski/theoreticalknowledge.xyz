@@ -3,7 +3,8 @@ import express from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
 import { storage } from "./storage";
-import { generateAIResponse, generateRewrite, generatePassageExplanation, generatePassageDiscussionResponse, generateQuiz, generateStudyGuide, generateStudentTest } from "./services/ai-models";
+import { generateAIResponse, generateRewrite, generatePassageExplanation, generatePassageDiscussionResponse, generateQuiz, generateStudyGuide, generateStudentTest, generatePodcastScript } from "./services/ai-models";
+import { generatePodcastAudio, savePodcastAudio, AUDIO_DIR } from "./services/podcast-generator";
 
 import { getFullDocumentContent } from "./services/document-processor";
 
@@ -11,7 +12,7 @@ import { generatePDF } from "./services/pdf-generator";
 import { transcribeAudio } from "./services/speech-service";
 import { register, login, createSession, getUserFromSession, canAccessFeature, getPreviewResponse, isAdmin, hashPassword } from "./auth";
 import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault, verifyPaypalTransaction } from "./safe-paypal";
-import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, registerRequestSchema, loginRequestSchema, purchaseRequestSchema, type AIModel } from "@shared/schema";
+import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, purchaseRequestSchema, type AIModel } from "@shared/schema";
 import multer from "multer";
 
 declare module 'express-session' {
@@ -38,6 +39,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
   });
+
+  // Serve generated podcast audio files
+  app.use("/generated-audio", express.static(AUDIO_DIR));
 
   // Helper function to get current user
   const getCurrentUser = async (req: any) => {
@@ -695,6 +699,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Student test generation error:", error);
       res.status(500).json({ error: error instanceof Error ? error.message : "Failed to generate student test" });
+    }
+  });
+
+  // Podcast generation endpoint with authentication
+  app.post("/api/generate-podcast", async (req, res) => {
+    try {
+      const { sourceText, mode, model, chunkIndex } = podcastRequestSchema.parse(req.body);
+      const user = await getCurrentUser(req);
+
+      if (!canAccessFeature(user)) {
+        return res.status(403).json({ error: "Please sign in to generate a podcast." });
+      }
+
+      const script = await generatePodcastScript(model, sourceText, mode);
+      const audioBuffer = await generatePodcastAudio(script, mode);
+      const audioUrl = savePodcastAudio(audioBuffer);
+
+      // Deduct 1 credit for full response (skip for admin)
+      if (!isAdmin(user)) {
+        await storage.updateUserCredits(user!.id, user!.credits - 1);
+      }
+
+      const savedPodcast = await storage.createPodcast({
+        sourceText,
+        script,
+        mode,
+        model,
+        audioUrl,
+        chunkIndex
+      });
+
+      res.json({
+        podcast: {
+          id: savedPodcast.id,
+          script: savedPodcast.script,
+          mode: savedPodcast.mode,
+          audioUrl: savedPodcast.audioUrl,
+          timestamp: savedPodcast.timestamp
+        }
+      });
+    } catch (error) {
+      console.error("Podcast generation error:", error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Failed to generate podcast" });
+    }
+  });
+
+  // Get podcasts endpoint
+  app.get("/api/podcasts", async (req, res) => {
+    try {
+      const podcasts = await storage.getPodcasts();
+      res.json(podcasts);
+    } catch (error) {
+      console.error("Error fetching podcasts:", error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Failed to fetch podcasts" });
     }
   });
 

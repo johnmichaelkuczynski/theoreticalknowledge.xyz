@@ -60,6 +60,17 @@ export const studentTests = pgTable("student_tests", {
   timestamp: timestamp("timestamp").defaultNow().notNull(),
 });
 
+export const podcasts = pgTable("podcasts", {
+  id: serial("id").primaryKey(),
+  sourceText: text("source_text").notNull(),
+  script: text("script").notNull(),
+  mode: text("mode").notNull(),
+  model: text("model").notNull(),
+  audioUrl: text("audio_url").notNull(),
+  chunkIndex: integer("chunk_index"),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+});
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
@@ -150,6 +161,15 @@ export const insertStudentTestSchema = createInsertSchema(studentTests).pick({
   chunkIndex: true,
 });
 
+export const insertPodcastSchema = createInsertSchema(podcasts).pick({
+  sourceText: true,
+  script: true,
+  mode: true,
+  model: true,
+  audioUrl: true,
+  chunkIndex: true,
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   email: true,
@@ -198,6 +218,8 @@ export type StudyGuide = typeof studyGuides.$inferSelect;
 export type InsertStudyGuide = z.infer<typeof insertStudyGuideSchema>;
 export type StudentTest = typeof studentTests.$inferSelect;
 export type InsertStudentTest = z.infer<typeof insertStudentTestSchema>;
+export type Podcast = typeof podcasts.$inferSelect;
+export type InsertPodcast = z.infer<typeof insertPodcastSchema>;
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Session = typeof sessions.$inferSelect;
@@ -254,6 +276,16 @@ export const studentTestRequestSchema = z.object({
   questionCount: z.number().min(1).max(30).optional(),
 });
 
+export const podcastModeEnum = z.enum(["single", "two"]);
+export type PodcastMode = z.infer<typeof podcastModeEnum>;
+
+export const podcastRequestSchema = z.object({
+  sourceText: z.string(),
+  mode: podcastModeEnum,
+  model: z.enum(["deepseek", "openai", "anthropic", "perplexity"]),
+  chunkIndex: z.number().optional(),
+});
+
 export const submitTestRequestSchema = z.object({
   studentTestId: z.number(),
   userAnswers: z.record(z.string()), // question index -> user answer
@@ -288,6 +320,7 @@ export type RewriteRequest = z.infer<typeof rewriteRequestSchema>;
 export type QuizRequest = z.infer<typeof quizRequestSchema>;
 export type StudyGuideRequest = z.infer<typeof studyGuideRequestSchema>;
 export type StudentTestRequest = z.infer<typeof studentTestRequestSchema>;
+export type PodcastRequest = z.infer<typeof podcastRequestSchema>;
 
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type LoginRequest = z.infer<typeof loginRequestSchema>;

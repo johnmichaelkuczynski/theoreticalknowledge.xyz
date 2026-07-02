@@ -569,6 +569,77 @@ Please provide a well-structured study guide that helps students understand and 
   }
 }
 
+export async function generatePodcastScript(model: AIModel, sourceText: string, mode: "single" | "two"): Promise<string> {
+  const isTwoPerson = mode === "two";
+
+  const systemPrompt = isTwoPerson
+    ? `You are a professional podcast scriptwriter. Create an engaging, natural-sounding two-person podcast dialogue between a HOST and a GUEST discussing the provided text.
+
+CRITICAL FORMAT RULES:
+- Every single line MUST start with either "HOST:" or "GUEST:" followed immediately by what that person says
+- Alternate naturally between HOST and GUEST as in a real conversation
+- The HOST introduces topics, asks questions, and guides the discussion
+- The GUEST provides deeper insights, explanations, and analysis of the content
+- Write in plain conversational language, no markdown formatting, no asterisks, no headers
+- Make it sound like a real, engaging podcast conversation with natural back-and-forth
+- Include a brief introduction and conclusion
+- Do NOT include stage directions, sound effects, music cues, or bracketed notes
+- Keep the discussion focused on the actual content provided`
+    : `You are a professional podcast scriptwriter. Create an engaging single-narrator podcast script discussing the provided text.
+
+CRITICAL FORMAT RULES:
+- Write as a single host speaking directly to the audience
+- Write in plain conversational language, no markdown formatting, no asterisks, no headers
+- Make it sound like an engaging, natural podcast monologue
+- Include a brief introduction and conclusion
+- Do NOT include stage directions, sound effects, music cues, bracketed notes, or speaker labels
+- Keep the discussion focused on the actual content provided`;
+
+  const fullPrompt = `Create a ${isTwoPerson ? "two-person dialogue" : "single-narrator"} podcast script discussing the following content:
+
+CONTENT:
+${sourceText.substring(0, 8000)}
+
+Write an engaging, informative podcast script that explores the key ideas, arguments, and concepts in this content.`;
+
+  try {
+    let result: string;
+    switch (model) {
+      case "openai":
+        result = await generateOpenAIResponse(fullPrompt, systemPrompt);
+        break;
+      case "anthropic":
+        result = await generateAnthropicResponse(fullPrompt, systemPrompt);
+        break;
+      case "perplexity":
+        result = await generatePerplexityResponse(fullPrompt, systemPrompt);
+        break;
+      case "deepseek":
+        result = await generateDeepSeekResponse(fullPrompt, systemPrompt);
+        break;
+      default:
+        throw new Error(`Unsupported AI model: ${model}`);
+    }
+
+    return cleanRewriteText(result);
+  } catch (error) {
+    const modelName = getModelDisplayName(model);
+    console.error(`Error generating podcast script with ${modelName}:`, error);
+
+    if (model !== "openai") {
+      console.log(`Attempting fallback to AI2 due to ${modelName} failure`);
+      try {
+        const fallbackResult = await generateOpenAIResponse(fullPrompt, systemPrompt);
+        return cleanRewriteText(fallbackResult);
+      } catch (fallbackError) {
+        console.error("AI2 fallback also failed:", fallbackError);
+      }
+    }
+
+    throw new Error(`Failed to generate podcast script using ${modelName}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function generateStudentTest(model: AIModel, sourceText: string, instructions: string, questionTypes?: string[], questionCount?: number): Promise<{ testContent: string }> {
   const paperContext = getPaperContext();
   
