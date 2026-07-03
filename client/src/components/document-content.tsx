@@ -6,7 +6,7 @@ import { useTextSelection } from "@/hooks/use-text-selection";
 import SelectionToolbar from "@/components/selection-toolbar";
 import ChunkingModal from "@/components/chunking-modal";
 
-import { bookContent as paperContent } from "@shared/book-content";
+import { bookContent as paperContent, slugifyHeading } from "@shared/book-content";
 import { Copy, Lock } from "lucide-react";
 
 interface DocumentContentProps {
@@ -169,35 +169,24 @@ export default function DocumentContent({
         .map(paragraph => {
           if (!paragraph.trim()) return '';
           
-          // Check if this is a heading and add appropriate ID
-          if (paragraph.match(/^(Week \d+:|Introduction|Basic Concepts|Applications|Key Takeaways|Boolean|Truth Tables|Material vs|Strict Implication|Symbolic Logic|Part [IVX]+:|Midterm|Final|Examination)/i)) {
-            let headingId = '';
-            const text = paragraph.trim();
-            
-            if (text.includes('Week 1:')) headingId = 'week1';
-            else if (text.includes('Week 2:')) headingId = 'week2';
-            else if (text.includes('Week 3:')) headingId = 'week3';
-            else if (text.includes('Week 4:')) headingId = 'week4';
-            else if (text.includes('Week 5:')) headingId = 'week5';
-            else if (text.includes('Week 6:')) headingId = 'week6';
-            else if (text.includes('Introduction to Logic')) headingId = 'intro-logic';
-            else if (text.includes('Basic Concepts')) headingId = 'basic-concepts';
-            else if (text.includes('Basic Logical Symbols')) headingId = 'logical-symbols';
-            else if (text.includes('Material vs')) headingId = 'material-strict';
-            else if (text.includes('Translation Practice')) headingId = 'translation-practice';
-            else if (text.includes('Practice Exercises')) headingId = 'practice-exercises';
-            else if (text.includes('Homework 1')) headingId = 'homework1';
-            else if (text.includes('Propositional Calculus')) headingId = 'propositional-calculus';
-            else if (text.includes('Truth Tables')) headingId = 'truth-tables';
-            else if (text.includes('Elementary Proofs')) headingId = 'elementary-proofs';
-            else if (text.includes('Boolean Algebra')) headingId = 'boolean-algebra';
-            else if (text.includes('Midterm Examination')) headingId = 'midterm';
-            else if (text.includes('Predicate Logic')) headingId = 'predicate-logic';
-            else if (text.includes('Advanced Quantification')) headingId = 'advanced-quantification';
-            else if (text.includes('Models and Proofs')) headingId = 'models-proofs';
-            else if (text.includes('Final Examination')) headingId = 'final-exam';
-            
-            return `<h2 id="${headingId}" class="text-xl font-semibold mb-4 mt-8 text-slate-900 dark:text-slate-100">${text}</h2>`;
+          // A standalone bold line (the entire paragraph is just "**Title**",
+          // with no other text) is a real chapter or subsection heading in
+          // the book. This intentionally does NOT match the "TABLE OF
+          // CONTENTS" block at the top of the book, since that block mixes
+          // the bold chapter title with plain-text subsection lines inside a
+          // single multi-line paragraph. The id assigned here uses the same
+          // slugify logic as the sidebar's extractTableOfContents(), so a
+          // click on a TOC entry always lands on the matching real heading.
+          const headingMatch = paragraph.trim().match(/^\*\*(.+)\*\*$/);
+          if (headingMatch && !paragraph.includes('\n') && headingMatch[1].trim() !== 'TABLE OF CONTENTS') {
+            const title = headingMatch[1].trim();
+            const isChapter = /^Chapter\s+\d+/i.test(title);
+            const headingId = slugifyHeading(title);
+            const Tag = isChapter ? 'h2' : 'h3';
+            const sizeClass = isChapter
+              ? 'text-xl font-semibold mb-4 mt-8'
+              : 'text-lg font-medium mb-3 mt-6';
+            return `<${Tag} id="${headingId}" class="${sizeClass} text-slate-900 dark:text-slate-100">${title}</${Tag}>`;
           }
           
           // Check if this is a subheading (shorter titles)
