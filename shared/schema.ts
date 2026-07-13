@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, jsonb, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -113,6 +113,25 @@ export const testResults = pgTable("test_results", {
 
 
 
+
+export const visitorLogs = pgTable("visitor_logs", {
+  id: serial("id").primaryKey(),
+  ip: text("ip"),
+  country: text("country"),
+  countryCode: text("country_code"),
+  city: text("city"),
+  region: text("region"),
+  lat: real("lat"),
+  lon: real("lon"),
+  userAgent: text("user_agent"),
+  referrer: text("referrer"),
+  path: text("path"),
+  visitedAt: timestamp("visited_at").defaultNow().notNull(),
+});
+
+export const insertVisitorLogSchema = createInsertSchema(visitorLogs).omit({ id: true, visitedAt: true });
+export type VisitorLog = typeof visitorLogs.$inferSelect;
+export type InsertVisitorLog = z.infer<typeof insertVisitorLogSchema>;
 
 // Insert schemas
 export const insertChatMessageSchema = createInsertSchema(chatMessages).pick({

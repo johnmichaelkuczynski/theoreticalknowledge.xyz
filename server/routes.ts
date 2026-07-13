@@ -10,7 +10,10 @@ import { getFullDocumentContent } from "./services/document-processor";
 
 import { generatePDF } from "./services/pdf-generator";
 import { transcribeAudio } from "./services/speech-service";
-import { register, login, createSession, getUserFromSession, canAccessFeature, getPreviewResponse, isAdmin, hashPassword } from "./auth";
+import { register, login, createSession, hashPassword } from "./auth";
+import { db, pool } from "./db";
+import { visitorLogs } from "@shared/schema";
+import { sql } from "drizzle-orm";
 import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault, verifyPaypalTransaction } from "./safe-paypal";
 import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, purchaseRequestSchema, type AIModel } from "@shared/schema";
 import multer from "multer";
@@ -42,6 +45,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Serve generated podcast audio files
   app.use("/generated-audio", express.static(AUDIO_DIR));
+
+  // Visitor tracking middleware — logs every page-level request (not API/static)
+  app.use(async (req, _res, next) => {
+    try {
+      const skip = req.path.startsWith("/api/") || req.path.startsWith("/generated-audio") || req.path.startsWith("/@") || req.path.includes(".");
+      if (!skip) {
+        const ip = (req.headers["x-forwarded-for"] as string || req.socket.remoteAddress || "").split(",")[0].trim();
+        const userAgent = req.headers["user-agent"] || null;
+        const referrer = req.headers["referer"] || null;
+        const path = req.path;
+
+        // Fire-and-forget geo lookup + insert
+        (async () => {
+          let country: string | null = null, countryCode: string | null = null, city: string | null = null, region: string | null = null, lat: number | null = null, lon: number | null = null;
+          try {
+            if (ip && ip !== "127.0.0.1" && ip !== "::1" && !ip.startsWith("10.") && !ip.startsWith("172.") && !ip.startsWith("192.168.")) {
+              const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,countryCode,regionName,city,lat,lon`);
+              if (geoRes.ok) {
+                const geo = await geoRes.json();
+                if (geo.status === "success") {
+                  country = geo.country || null;
+                  countryCode = geo.countryCode || null;
+                  city = geo.city || null;
+                  region = geo.regionName || null;
+                  lat = geo.lat || null;
+                  lon = geo.lon || null;
+                }
+              }
+            }
+          } catch (_) {}
+          try {
+            await db.insert(visitorLogs).values({ ip, country, countryCode, city, region, lat, lon, userAgent, referrer, path });
+          } catch (_) {}
+        })();
+      }
+    } catch (_) {}
+    next();
+  });
 
   // Helper function to get current user
   const getCurrentUser = async (req: any) => {
@@ -291,21 +332,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const chatHistory = await storage.getChatMessages();
       
       const fullResponse = await generateAIResponse(model, message, false, chatHistory);
-      
-      // Check if user has access to full features
-      let response = fullResponse;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        response = getPreviewResponse(fullResponse, !user);
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
-      
+      const response = fullResponse;
+      const isPreview = false;
+
       await storage.createChatMessage({
         message,
         response: fullResponse,
@@ -330,20 +359,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fullPrompt = `Document Content: ${documentContext}\n\nInstruction: ${instruction}`;
       
       const fullResponse = await generateAIResponse(model, fullPrompt, true);
-      
-      // Check if user has access to full features
-      let response = fullResponse;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        response = getPreviewResponse(fullResponse, !user);
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
+      const response = fullResponse;
+      const isPreview = false;
       
       await storage.createInstruction({
         instruction,
@@ -387,20 +404,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await getCurrentUser(req);
       
       const fullRewrittenText = await generateRewrite(model, originalText, instructions);
-      
-      // Check if user has access to full features
-      let rewrittenText = fullRewrittenText;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        rewrittenText = getPreviewResponse(fullRewrittenText, !user);
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
+      const rewrittenText = fullRewrittenText;
+      const isPreview = false;
       
       const rewrite = await storage.createRewrite({
         originalText,
@@ -489,20 +494,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const fullExplanation = await generatePassageExplanation(model, passage);
-      
-      // Check if user has access to full features
-      let explanation = fullExplanation;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        explanation = getPreviewResponse(fullExplanation, !user);
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response
-        await storage.updateUserCredits(user!.id, user!.credits - 1);
-      }
-      
-      res.json({ explanation, isPreview });
+      const isPreview = false;
+      res.json({ explanation: fullExplanation, isPreview });
     } catch (error) {
       console.error("Passage explanation error:", error);
       res.status(500).json({ error: "Failed to generate passage explanation" });
@@ -519,22 +512,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const fullResponse = await generatePassageDiscussionResponse(model, message, passage, conversationHistory || []);
-      
-      // Check if user has access to full features
-      let response = fullResponse;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        response = getPreviewResponse(fullResponse, !user);
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
-      
-      res.json({ response, isPreview });
+      res.json({ response: fullResponse, isPreview: false });
     } catch (error) {
       console.error("Passage discussion error:", error);
       res.status(500).json({ error: "Failed to generate discussion response" });
@@ -548,23 +526,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await getCurrentUser(req);
       
       const fullQuiz = await generateQuiz(model, sourceText, instructions);
-      
-      // Check if user has access to full features
-      let quiz = fullQuiz;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        quiz = {
-          testContent: getPreviewResponse(fullQuiz.testContent, !user),
-          answerKey: fullQuiz.answerKey
-        };
-        isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
+      const quiz = fullQuiz;
+      const isPreview = false;
       
       const savedQuiz = await storage.createQuiz({
         sourceText,
@@ -607,21 +570,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await getCurrentUser(req);
       
       const fullStudyGuide = await generateStudyGuide(model, sourceText, instructions);
-      
-      // Check if user has access to full features
-      let studyGuide = fullStudyGuide;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        studyGuide = getPreviewResponse(fullStudyGuide.guideContent, !user);
-        isPreview = true;
-      } else {
-        studyGuide = fullStudyGuide.guideContent;
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
+      const studyGuide = fullStudyGuide.guideContent;
+      const isPreview = false;
       
       const savedStudyGuide = await storage.createStudyGuide({
         sourceText,
@@ -664,21 +614,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const fullStudentTest = await generateStudentTest(model, sourceText, instructions, questionTypes, questionCount);
       console.log("Generated test content:", fullStudentTest.testContent.substring(0, 1500));
-      
-      // Check if user has access to full features
-      let studentTest = fullStudentTest;
-      let isPreview = false;
-      
-      if (!canAccessFeature(user)) {
-        studentTest = getPreviewResponse(fullStudentTest.testContent, !user);
-        isPreview = true;
-      } else {
-        studentTest = fullStudentTest.testContent;
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
-      }
+      const studentTest = fullStudentTest.testContent;
+      const isPreview = false;
       
       const savedStudentTest = await storage.createStudentTest({
         sourceText,
@@ -706,20 +643,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/generate-podcast", async (req, res) => {
     try {
       const { sourceText, mode, model, chunkIndex } = podcastRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
-
-      if (!canAccessFeature(user)) {
-        return res.status(403).json({ error: "Please sign in to generate a podcast." });
-      }
 
       const script = await generatePodcastScript(model, sourceText, mode);
       const audioBuffer = await generatePodcastAudio(script, mode);
       const audioUrl = savePodcastAudio(audioBuffer);
-
-      // Deduct 1 credit for full response (skip for admin)
-      if (!isAdmin(user)) {
-        await storage.updateUserCredits(user!.id, user!.credits - 1);
-      }
 
       const savedPodcast = await storage.createPodcast({
         sourceText,
@@ -1259,6 +1186,64 @@ FEEDBACK: [explanation focusing on content accuracy]`;
       feedback
     };
   }
+
+  // Admin analytics endpoint
+  app.get("/api/admin/analytics", async (_req, res) => {
+    try {
+      const now = new Date();
+      const h24 = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const d7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const d30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+      const [totalR, uniqueR, h24R, d7R, d30R, dayR, hourR, countryR, recentR] = await Promise.all([
+        pool.query("SELECT COUNT(*)::int AS n FROM visitor_logs"),
+        pool.query("SELECT COUNT(DISTINCT ip)::int AS n FROM visitor_logs"),
+        pool.query("SELECT COUNT(*)::int AS n FROM visitor_logs WHERE visited_at >= $1", [h24]),
+        pool.query("SELECT COUNT(*)::int AS n FROM visitor_logs WHERE visited_at >= $1", [d7]),
+        pool.query("SELECT COUNT(*)::int AS n FROM visitor_logs WHERE visited_at >= $1", [d30]),
+        pool.query(
+          "SELECT TO_CHAR(DATE(visited_at), 'MM-DD') AS d, COUNT(*)::int AS visits FROM visitor_logs WHERE visited_at >= $1 GROUP BY DATE(visited_at) ORDER BY DATE(visited_at) ASC",
+          [d30]
+        ),
+        pool.query(
+          "SELECT EXTRACT(HOUR FROM visited_at)::int AS hr, COUNT(*)::int AS visits FROM visitor_logs GROUP BY hr ORDER BY hr ASC"
+        ),
+        pool.query(
+          "SELECT COALESCE(country,'Unknown') AS country, COALESCE(country_code,'') AS code, COUNT(*)::int AS visits FROM visitor_logs GROUP BY country, country_code ORDER BY visits DESC LIMIT 20"
+        ),
+        pool.query(
+          "SELECT ip, country, city, user_agent, visited_at, path FROM visitor_logs ORDER BY visited_at DESC LIMIT 50"
+        ),
+      ]);
+
+      const total = totalR.rows[0]?.n ?? 0;
+      res.json({
+        totalVisits: total,
+        uniqueVisitors: uniqueR.rows[0]?.n ?? 0,
+        last24h: h24R.rows[0]?.n ?? 0,
+        last7d: d7R.rows[0]?.n ?? 0,
+        last30d: d30R.rows[0]?.n ?? 0,
+        allTime: total,
+        visitsByDay: dayR.rows.map(r => ({ date: String(r.d), visits: r.visits })),
+        visitsByHour: Array.from({ length: 24 }, (_, i) => {
+          const row = hourR.rows.find(r => r.hr === i);
+          return { hour: `${String(i).padStart(2, "0")}:00`, visits: row ? row.visits : 0 };
+        }),
+        byCountry: countryR.rows,
+        recentVisits: recentR.rows.map(r => ({
+          ip: r.ip,
+          country: r.country,
+          city: r.city,
+          userAgent: r.user_agent,
+          visitedAt: r.visited_at,
+          path: r.path,
+        })),
+      });
+    } catch (error) {
+      console.error("Analytics error:", error);
+      res.status(500).json({ error: "Failed to load analytics" });
+    }
+  });
 
   const httpServer = createServer(app);
   return httpServer;

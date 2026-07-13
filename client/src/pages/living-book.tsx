@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { BookOpen, Edit3, FileText, User, LogOut, CreditCard, Mic } from "lucide-react";
+import { BookOpen, Edit3, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NavigationSidebar from "@/components/navigation-sidebar";
 import DocumentContent from "@/components/document-content";
@@ -13,19 +13,13 @@ import QuizModal from "@/components/quiz-modal";
 import StudyGuideModal from "@/components/study-guide-modal";
 import StudentTestModal from "@/components/student-test-modal";
 import PodcastModal from "@/components/podcast-modal";
-
 import ChunkingModal from "@/components/chunking-modal";
-import AuthModal from "@/components/auth-modal";
-import PaymentModal from "@/components/payment-modal";
-
 
 import { initializeMathRenderer } from "@/lib/math-renderer";
 import { bookContent, getFullDocumentContent } from "@shared/book-content";
-import { useAuth } from "@/hooks/use-auth";
 import type { AIModel } from "@shared/schema";
 
 export default function LivingBook() {
-  const { user, logout, isAuthenticated } = useAuth();
   const [selectedModel, setSelectedModel] = useState<AIModel>("openai");
   const [mathMode, setMathMode] = useState<boolean>(true);
   const [questionFromSelection, setQuestionFromSelection] = useState<string>("");
@@ -47,14 +41,8 @@ export default function LivingBook() {
   const [podcastModalOpen, setPodcastModalOpen] = useState(false);
   const [selectedTextForPodcast, setSelectedTextForPodcast] = useState<string>("");
   const [podcastChunkIndex, setPodcastChunkIndex] = useState<number | null>(null);
-
   const [chunkingModalOpen, setChunkingModalOpen] = useState(false);
   const [pendingChunkText, setPendingChunkText] = useState<string>("");
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-
-
 
   useEffect(() => {
     initializeMathRenderer();
@@ -66,10 +54,6 @@ export default function LivingBook() {
 
   const handleTextSelectedForChat = (text: string) => {
     setSelectedTextForChat(text);
-  };
-
-  const handleSelectedTextUsed = () => {
-    setSelectedTextForChat("");
   };
 
   const handleQuestionProcessed = () => {
@@ -103,8 +87,6 @@ export default function LivingBook() {
     setSelectedTextForDiscussion("");
   };
 
-
-
   const handleChunkAction = (chunk: string, chunkIndex: number, action: 'quiz' | 'chat' | 'rewrite' | 'study-guide' | 'student-test' | 'podcast') => {
     if (action === 'quiz') {
       setSelectedTextForQuiz(chunk);
@@ -133,7 +115,6 @@ export default function LivingBook() {
 
   const handleCreateStudyGuideFromSelection = (text: string) => {
     const wordCount = text.split(/\s+/).length;
-    
     if (wordCount > 1000) {
       setPendingChunkText(text);
       setChunkingModalOpen(true);
@@ -146,7 +127,6 @@ export default function LivingBook() {
 
   const handleTestMeFromSelection = (text: string) => {
     const wordCount = text.split(/\s+/).length;
-    
     if (wordCount > 1000) {
       setPendingChunkText(text);
       setChunkingModalOpen(true);
@@ -159,7 +139,6 @@ export default function LivingBook() {
 
   const handleCreatePodcastFromSelection = (text: string) => {
     const wordCount = text.split(/\s+/).length;
-
     if (wordCount > 1000) {
       setPendingChunkText(text);
       setChunkingModalOpen(true);
@@ -188,8 +167,6 @@ export default function LivingBook() {
     setPodcastChunkIndex(null);
   };
 
-
-
   const handleQuizModalClose = () => {
     setQuizModalOpen(false);
     setSelectedTextForQuiz("");
@@ -200,23 +177,6 @@ export default function LivingBook() {
     setChunkingModalOpen(false);
     setPendingChunkText("");
   };
-
-  const openAuthModal = (tab: "login" | "register") => {
-    setAuthModalTab(tab);
-    setAuthModalOpen(true);
-  };
-
-
-
-
-
-  const getFullDocumentText = () => {
-    return bookContent.sections
-      .map((section: any) => section.content)
-      .join('\n\n');
-  };
-
-
 
   return (
     <div className="bg-background text-foreground min-h-screen">
@@ -230,18 +190,27 @@ export default function LivingBook() {
                 <h1 className="font-inter font-semibold text-sm sm:text-base text-foreground">
                   Introduction to Symbolic Logic
                 </h1>
-                <a 
-                  href="mailto:zhi@zhicourses.org"
-                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline hidden sm:block"
-                >
-                  Contact Us
-                </a>
+                <div className="flex items-center space-x-2">
+                  <a
+                    href="mailto:zhi@zhicourses.org"
+                    className="text-xs text-blue-600 hover:text-blue-800 hover:underline hidden sm:block"
+                  >
+                    Contact Us
+                  </a>
+                  <a
+                    href="/administrative"
+                    className="text-xs text-gray-400 hover:text-gray-600 hidden sm:block"
+                    style={{ fontSize: "10px" }}
+                  >
+                    Administrative
+                  </a>
+                </div>
               </div>
             </div>
             <div className="flex items-center space-x-1 sm:space-x-2 md:space-x-4 overflow-x-auto">
-              <MathToggle 
-                mathMode={mathMode} 
-                onToggle={setMathMode} 
+              <MathToggle
+                mathMode={mathMode}
+                onToggle={setMathMode}
               />
 
               <Button
@@ -254,7 +223,7 @@ export default function LivingBook() {
                 <span className="hidden sm:inline">Rewrite Document</span>
                 <span className="sm:hidden">Rewrite</span>
               </Button>
-              
+
               <Button
                 variant="outline"
                 size="sm"
@@ -283,80 +252,22 @@ export default function LivingBook() {
                 <span className="sm:hidden">Podcast</span>
               </Button>
 
-              <ModelSelector 
-                selectedModel={selectedModel} 
-                onModelChange={setSelectedModel} 
+              <ModelSelector
+                selectedModel={selectedModel}
+                onModelChange={setSelectedModel}
               />
-
-              {/* Authentication section - MOBILE RESPONSIVE */}
-              {isAuthenticated && user ? (
-                <div className="flex items-center space-x-1 sm:space-x-2 border-l pl-1 sm:pl-2 ml-1 sm:ml-2">
-                  <div className="text-xs sm:text-sm hidden md:block">
-                    <span className="font-medium">{user.username}</span>
-                    <div className="text-xs text-muted-foreground">
-                      {(user.credits || 0).toLocaleString()} credits
-                    </div>
-                  </div>
-                  <div className="text-xs block md:hidden">
-                    <span className="font-medium">{(user.credits || 0).toLocaleString()}</span>
-                  </div>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPaymentModalOpen(true)}
-                    className="flex items-center space-x-1"
-                  >
-                    <CreditCard className="h-4 w-4" />
-                    <span className="hidden sm:inline">Buy Credits</span>
-                    <span className="sm:hidden">Buy</span>
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={logout}
-                    className="flex items-center space-x-1"
-                  >
-                    <LogOut className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-1 sm:space-x-2 border-l pl-1 sm:pl-2 ml-1 sm:ml-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openAuthModal("login")}
-                    className="flex items-center space-x-1"
-                  >
-                    <User className="h-4 w-4" />
-                    <span className="hidden sm:inline">Login</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => openAuthModal("register")}
-                    className="flex items-center space-x-1"
-                  >
-                    <User className="h-4 w-4" />
-                    <span className="hidden sm:inline">Register</span>
-                  </Button>
-                </div>
-              )}
             </div>
           </div>
         </div>
       </header>
 
       <div className="flex max-w-none w-full main-content-with-bottom-bar">
-        {/* Navigation Sidebar - MOBILE FIX: Wider for readability, normal on desktop */}
         <div className="w-20 md:w-60 flex-shrink-0">
           <NavigationSidebar />
         </div>
 
-        {/* Main Content Area - MOBILE FIX: Maximum space, normal on desktop */}
         <main className="flex-1 max-w-none md:max-w-5xl px-1 md:px-4">
-          {/* Document Content */}
-          <DocumentContent 
+          <DocumentContent
             mathMode={mathMode}
             onQuestionFromSelection={handleQuestionFromSelection}
             onTextSelectedForChat={handleTextSelectedForChat}
@@ -368,10 +279,9 @@ export default function LivingBook() {
           />
         </main>
 
-        {/* Chat Panel - MOBILE FIX: Very narrow on mobile, normal on desktop */}
         <div className="w-4 md:w-96 flex-shrink-0">
-          <ChatInterface 
-            selectedModel={selectedModel} 
+          <ChatInterface
+            selectedModel={selectedModel}
             mathMode={mathMode}
             selectedText={selectedTextForChat}
             onSelectedTextUsed={() => setSelectedTextForChat("")}
@@ -379,15 +289,13 @@ export default function LivingBook() {
         </div>
       </div>
 
-      {/* Instruction Interface - Bottom Bar */}
-      <InstructionInterface 
-        selectedModel={selectedModel} 
+      <InstructionInterface
+        selectedModel={selectedModel}
         mathMode={mathMode}
         initialQuestion={questionFromSelection}
         onQuestionProcessed={handleQuestionProcessed}
       />
 
-      {/* Rewrite Modal */}
       <RewriteModal
         isOpen={rewriteModalOpen}
         onClose={handleRewriteModalClose}
@@ -397,7 +305,6 @@ export default function LivingBook() {
         fullDocumentText={getFullDocumentContent()}
       />
 
-      {/* Passage Discussion Modal */}
       <PassageDiscussionModal
         isOpen={passageDiscussionOpen}
         onClose={handlePassageDiscussionClose}
@@ -406,7 +313,6 @@ export default function LivingBook() {
         mathMode={mathMode}
       />
 
-      {/* Quiz Modal */}
       <QuizModal
         isOpen={quizModalOpen}
         onClose={handleQuizModalClose}
@@ -415,7 +321,6 @@ export default function LivingBook() {
         selectedModel={selectedModel}
       />
 
-      {/* Study Guide Modal */}
       <StudyGuideModal
         isOpen={studyGuideModalOpen}
         onClose={handleStudyGuideModalClose}
@@ -424,7 +329,6 @@ export default function LivingBook() {
         selectedModel={selectedModel}
       />
 
-      {/* Student Test Modal */}
       <StudentTestModal
         isOpen={studentTestModalOpen}
         onClose={handleStudentTestModalClose}
@@ -434,9 +338,6 @@ export default function LivingBook() {
         chunkIndex={studentTestChunkIndex ?? undefined}
       />
 
-
-
-      {/* Podcast Modal */}
       <PodcastModal
         isOpen={podcastModalOpen}
         onClose={handlePodcastModalClose}
@@ -445,27 +346,12 @@ export default function LivingBook() {
         selectedModel={selectedModel}
       />
 
-      {/* Chunking Modal */}
       <ChunkingModal
         isOpen={chunkingModalOpen}
         onClose={handleChunkingModalClose}
         text={pendingChunkText}
         onChunkAction={handleChunkAction}
       />
-
-      {/* Authentication Modal */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultTab={authModalTab}
-      />
-
-      {/* Payment Modal */}
-      <PaymentModal
-        isOpen={paymentModalOpen}
-        onClose={() => setPaymentModalOpen(false)}
-      />
-
     </div>
   );
 }
