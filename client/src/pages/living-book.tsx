@@ -188,11 +188,11 @@ export default function LivingBook() {
               <BookOpen className="text-primary text-base sm:text-lg" />
               <div className="flex flex-col">
                 <h1 className="font-inter font-semibold text-sm sm:text-base text-foreground">
-                  Introduction to Symbolic Logic
+                  Theoretical Knowledge and Inductive Inference
                 </h1>
                 <div className="flex items-center space-x-2">
                   <a
-                    href="mailto:zhi@zhicourses.org"
+                    href="mailto:zhi@zhisystems.org"
                     className="text-xs text-blue-600 hover:text-blue-800 hover:underline hidden sm:block"
                   >
                     Contact Us
