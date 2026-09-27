@@ -80,10 +80,6 @@
   max-height: calc(100vh - 280px);
 }
 
-.main-content-with-bottom-bar {
-  padding-bottom: 200px;
-}
-
 .font-inter {
   font-family: 'Inter', sans-serif;
 }

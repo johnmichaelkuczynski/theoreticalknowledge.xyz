@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { MessageCircle, Send, Bot, User, Download, Mail, Copy, Printer, Lock, Trash2 } from "lucide-react";
+import { ChevronDown, Maximize2, MessageCircle, Send, Bot, User, Download, Mail, Copy, Printer, Lock, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -18,16 +18,26 @@ interface ChatInterfaceProps {
   mathMode?: boolean;
   selectedText?: string;
   onSelectedTextUsed?: () => void;
-
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-export default function ChatInterface({ selectedModel, mathMode = true, selectedText, onSelectedTextUsed }: ChatInterfaceProps) {
+export default function ChatInterface({ selectedModel, mathMode = true, selectedText, onSelectedTextUsed, isOpen, onOpenChange }: ChatInterfaceProps) {
   const [message, setMessage] = useState("");
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [emailAddress, setEmailAddress] = useState("");
   const [contentToEmail, setContentToEmail] = useState("");
+  const [chatWidth, setChatWidth] = useState(384);
+  const [chatHeight, setChatHeight] = useState<number | null>(null);
+  const [inputHeight, setInputHeight] = useState(80);
+  const panelRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ axis: "width" | "height"; startX: number; startY: number; width: number; height: number } | null>(null);
+  const inputDragRef = useRef<{ startY: number; height: number } | null>(null);
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (selectedText?.trim()) onOpenChange(true);
+  }, [selectedText, onOpenChange]);
 
   const { data: chatHistory = [], refetch } = useQuery({
     queryKey: ["/api/chat/history"],
@@ -261,29 +271,142 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
     }
   };
 
+  const startResize = (event: React.PointerEvent<HTMLDivElement>, axis: "width" | "height") => {
+    const bounds = panelRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { axis, startX: event.clientX, startY: event.clientY, width: bounds.width, height: bounds.height };
+  };
+
+  const resize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    if (drag.axis === "width") {
+      setChatWidth(Math.round(Math.min(Math.max(260, window.innerWidth - 16), Math.max(260, drag.width + drag.startX - event.clientX))));
+    } else {
+      setChatHeight(Math.round(Math.min(Math.max(300, window.innerHeight - 64), Math.max(300, drag.height + event.clientY - drag.startY))));
+    }
+  };
+
+  const startInputResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    inputDragRef.current = { startY: event.clientY, height: inputHeight };
+  };
+
+  const resizeInput = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = inputDragRef.current;
+    if (!drag) return;
+    const panelHeight = panelRef.current?.clientHeight ?? window.innerHeight - 64;
+    const maximum = Math.max(80, Math.min(window.innerHeight * 0.55, panelHeight - 170));
+    setInputHeight(Math.round(Math.min(maximum, Math.max(56, drag.height + drag.startY - event.clientY))));
+  };
+
+  if (!isOpen) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => onOpenChange(true)}
+        className="fixed right-3 top-1/2 z-40 h-11 rounded-full bg-card px-3 shadow-lg"
+        aria-label="Open AI chat"
+      >
+        <MessageCircle className="mr-2 h-4 w-4" />
+        Chat
+      </Button>
+    );
+  }
+
   return (
-    <aside className="w-[550px] bg-card border-l border-border sticky top-16 h-[calc(100vh-200px)]">
-      <div className="flex flex-col h-full overflow-hidden">
+    <aside
+      ref={panelRef}
+      className="fixed right-0 top-16 z-40 h-[calc(100vh-4rem)] border-l border-border bg-card shadow-2xl"
+      style={{ width: `min(${chatWidth}px, calc(100vw - 1rem))`, height: chatHeight === null ? undefined : `min(${chatHeight}px, calc(100vh - 4rem))` }}
+    >
+      <div
+        role="separator"
+        aria-label="Resize chat width"
+        aria-orientation="vertical"
+        tabIndex={0}
+        title="Drag to resize chat width"
+        className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize touch-none hover:bg-primary/20 focus:bg-primary/20 focus:outline-none"
+        onPointerDown={(event) => startResize(event, "width")}
+        onPointerMove={resize}
+        onPointerUp={() => { dragRef.current = null; }}
+        onPointerCancel={() => { dragRef.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          setChatWidth((width) => Math.min(window.innerWidth - 16, Math.max(260, width + (event.key === "ArrowLeft" ? 24 : -24))));
+        }}
+      >
+        <span aria-hidden="true" className="absolute left-0 top-1/2 h-16 w-1 -translate-y-1/2 rounded-r bg-border group-hover:bg-primary" />
+      </div>
+      <div
+        role="separator"
+        aria-label="Resize chat height"
+        aria-orientation="horizontal"
+        tabIndex={0}
+        title="Drag to resize chat height"
+        className="absolute inset-x-0 bottom-0 z-10 h-2 cursor-ns-resize touch-none hover:bg-primary/20 focus:bg-primary/20 focus:outline-none"
+        onPointerDown={(event) => startResize(event, "height")}
+        onPointerMove={resize}
+        onPointerUp={() => { dragRef.current = null; }}
+        onPointerCancel={() => { dragRef.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          setChatHeight((height) => Math.min(window.innerHeight - 64, Math.max(300, (height ?? panelRef.current?.clientHeight ?? 300) + (event.key === "ArrowDown" ? 24 : -24))));
+        }}
+      >
+        <span aria-hidden="true" className="absolute bottom-0 left-1/2 h-1 w-16 -translate-x-1/2 rounded-t bg-border" />
+      </div>
+      <div className="flex h-full flex-col overflow-hidden">
         {/* Chat Header */}
         <div className="bg-muted px-4 py-3 border-b border-border">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-inter font-semibold text-sm text-foreground flex items-center">
                 <MessageCircle className="text-primary mr-2 w-4 h-4" />
-                AI Chat Interface
+                AI Chat
               </h3>
-              <p className="text-xs text-muted-foreground mt-1">Ask questions about the paper</p>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => clearChatMutation.mutate()}
-              disabled={clearChatMutation.isPending}
-              className="text-xs text-red-600 hover:text-red-800"
-            >
-              <Trash2 className="w-3 h-3 mr-1" />
-              Clear Chat
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => { setChatWidth(384); setChatHeight(null); }}
+                aria-label="Reset chat size"
+                title="Reset chat size"
+                className="h-8 w-8"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onOpenChange(false)}
+                aria-label="Minimize AI chat"
+                title="Minimize chat"
+                className="h-8 w-8"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => clearChatMutation.mutate()}
+                disabled={clearChatMutation.isPending}
+                aria-label="Clear chat history"
+                title="Clear chat"
+                className="h-8 w-8 text-red-600 hover:text-red-800"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -384,7 +507,9 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={selectedText ? "Ask about the selected text..." : "Ask a question about the document..."}
-              className="min-h-[80px] resize-none text-sm"
+              aria-label="Chat message"
+              className="min-h-[56px] resize-none overflow-auto text-sm"
+              style={{ height: inputHeight, maxHeight: chatHeight === null ? "55vh" : Math.max(80, chatHeight - 170) }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -392,6 +517,27 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
                 }
               }}
             />
+            <div
+              role="separator"
+              aria-label="Resize chat input box"
+              aria-orientation="horizontal"
+              tabIndex={0}
+              title="Drag up or down to resize the chat input"
+              className="flex h-5 cursor-ns-resize touch-none items-center justify-center gap-2 rounded text-[10px] text-muted-foreground hover:bg-muted focus:bg-muted focus:outline-none"
+              onPointerDown={startInputResize}
+              onPointerMove={resizeInput}
+              onPointerUp={() => { inputDragRef.current = null; }}
+              onPointerCancel={() => { inputDragRef.current = null; }}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                event.preventDefault();
+                const maximum = Math.max(80, (panelRef.current?.clientHeight ?? window.innerHeight - 64) - 170);
+                setInputHeight((height) => Math.min(maximum, Math.max(56, height + (event.key === "ArrowUp" ? 20 : -20))));
+              }}
+            >
+              <span aria-hidden="true" className="h-1 w-8 rounded bg-border" />
+              Drag to resize input
+            </div>
             <div className="flex justify-end">
               <Button 
                 type="submit" 

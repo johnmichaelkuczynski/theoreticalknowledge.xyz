@@ -23,7 +23,6 @@ export default function LivingBook() {
   const [selectedModel, setSelectedModel] = useState<AIModel>("openai");
   const [mathMode, setMathMode] = useState<boolean>(true);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatWide, setChatWide] = useState(false);
   const [questionFromSelection, setQuestionFromSelection] = useState<string>("");
   const [selectedTextForChat, setSelectedTextForChat] = useState<string>("");
   const [rewriteModalOpen, setRewriteModalOpen] = useState(false);
@@ -194,7 +193,7 @@ export default function LivingBook() {
                 </h1>
                 <div className="flex items-center space-x-2">
                   <a
-                    href="mailto:zhi@zhisystems.org"
+                    href="mailto:contact@zhisystems.ai"
                     className="text-xs text-blue-600 hover:text-blue-800 hover:underline hidden sm:block"
                   >
                     Contact Us
@@ -290,8 +289,6 @@ export default function LivingBook() {
         onSelectedTextUsed={() => setSelectedTextForChat("")}
         isOpen={chatOpen}
         onOpenChange={setChatOpen}
-        isWide={chatWide}
-        onToggleWidth={() => setChatWide((wide) => !wide)}
       />
 
       <InstructionInterface

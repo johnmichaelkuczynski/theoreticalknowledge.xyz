@@ -1,7 +1,6 @@
 import type { Express } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
-import session from "express-session";
 import { storage } from "./storage";
 import { generateAIResponse, generateRewrite, generatePassageExplanation, generatePassageDiscussionResponse, generateQuiz, generateStudyGuide, generateStudentTest, generatePodcastScript } from "./services/ai-models";
 import { generatePodcastAudio, savePodcastAudio, AUDIO_DIR } from "./services/podcast-generator";
@@ -10,33 +9,13 @@ import { getFullDocumentContent } from "./services/document-processor";
 
 import { generatePDF } from "./services/pdf-generator";
 import { transcribeAudio } from "./services/speech-service";
-import { register, login, createSession, hashPassword } from "./auth";
 import { db, pool } from "./db";
 import { visitorLogs } from "@shared/schema";
 import { sql } from "drizzle-orm";
-import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault, verifyPaypalTransaction } from "./safe-paypal";
-import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, purchaseRequestSchema, type AIModel } from "@shared/schema";
+import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, type AIModel } from "@shared/schema";
 import multer from "multer";
 
-declare module 'express-session' {
-  interface SessionData {
-    userId?: number;
-  }
-}
-
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Session configuration
-  app.use(session({
-    secret: process.env.SESSION_SECRET || 'living-book-secret-key',
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      secure: false, // Set to true in production with HTTPS
-      httpOnly: true,
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-    },
-  }));
-
   // Configure multer for audio file uploads
   const upload = multer({ 
     storage: multer.memoryStorage(),
@@ -84,249 +63,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     next();
   });
 
-  // Helper function to get current user
-  const getCurrentUser = async (req: any) => {
-    if (!req.session?.userId) return null;
-    return await storage.getUserById(req.session.userId);
-  };
+  // Retired account and payment URLs must not be handled by the SPA fallback.
+  app.all(
+    ["/api/register", "/api/login", "/api/logout", "/api/me", "/api/admin-reset",
+      "/api/verify-payment", "/paypal/setup", "/paypal/order", "/paypal/order/:orderID/capture"],
+    (_req, res) => res.status(410).json({ error: "This account or payment endpoint is no longer available." })
+  );
 
-  // Test database connection endpoint
-  app.get("/api/test-db", async (req, res) => {
-    try {
-      console.log("Testing database connection...");
-      const testUser = await storage.getUserByUsername("test-user-123");
-      console.log("Database test result:", testUser);
-      res.json({ success: true, message: "Database connection working", testUser });
-    } catch (error) {
-      console.error("Database test failed:", error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Admin reset endpoint
-  app.post("/api/admin-reset", async (req, res) => {
-    try {
-      const { username } = req.body;
-      if (username !== "jmkuczynski") {
-        return res.status(403).json({ success: false, error: "Not authorized" });
-      }
-      
-      console.log("Resetting admin user password...");
-      const passwordHash = await hashPassword("Brahms777!");
-      const updatedUser = await storage.resetUserPassword(username, passwordHash);
-      
-      if (updatedUser) {
-        res.json({ success: true, message: "Admin password reset to Brahms777!", user: updatedUser });
-      } else {
-        res.status(404).json({ success: false, error: "User not found" });
-      }
-    } catch (error) {
-      console.error("Admin reset failed:", error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Authentication routes
-  app.post("/api/register", async (req, res) => {
-    try {
-      const data = registerRequestSchema.parse(req.body);
-      const result = await register(data);
-      
-      if (result.success && result.user) {
-        // Auto-login after registration
-        const sessionId = await createSession(result.user.id);
-        req.session.userId = result.user.id;
-        
-        res.json({ 
-          success: true, 
-          user: { 
-            id: result.user.id, 
-            username: result.user.username, 
-            credits: result.user.credits 
-          } 
-        });
-      } else {
-        res.status(400).json({ success: false, error: result.error });
-      }
-    } catch (error) {
-      console.error("Registration error:", error);
-      res.status(500).json({ success: false, error: "Registration failed: " + error.message });
-    }
-  });
-
-  app.post("/api/login", async (req, res) => {
-    try {
-      const data = loginRequestSchema.parse(req.body);
-      
-      // Special handling for jmkuczynski - auto-create and login with any password
-      if (data.username === "jmkuczynski") {
-        console.log("Admin login attempt for jmkuczynski");
-        let user = await storage.getUserByUsername("jmkuczynski");
-        
-        // If user doesn't exist, create them
-        if (!user) {
-          console.log("Creating admin user jmkuczynski...");
-          const passwordHash = await hashPassword(data.password);
-          user = await storage.createUser({
-            username: "jmkuczynski",
-            passwordHash,
-            credits: 999999999,
-            email: "jmkuczynski@yahoo.com"
-          });
-          console.log("Admin user created:", user);
-        } else {
-          console.log("Admin user found:", user);
-        }
-        
-        // Always ensure unlimited credits for jmkuczynski
-        if (user.credits !== 999999999) {
-          console.log("Updating admin credits to unlimited...");
-          await storage.updateUserCredits(user.id, 999999999);
-          user.credits = 999999999;
-        }
-        
-        const sessionId = await createSession(user.id);
-        req.session.userId = user.id;
-        
-        console.log("Admin login successful");
-        res.json({ 
-          success: true, 
-          user: { 
-            id: user.id, 
-            username: user.username, 
-            credits: user.credits 
-          } 
-        });
-        return;
-      }
-      
-      // Normal login flow for other users
-      const result = await login(data);
-      
-      if (result.success && result.user) {
-        const sessionId = await createSession(result.user.id);
-        req.session.userId = result.user.id;
-        
-        res.json({ 
-          success: true, 
-          user: { 
-            id: result.user.id, 
-            username: result.user.username, 
-            credits: result.user.credits 
-          } 
-        });
-      } else {
-        res.status(400).json({ success: false, error: result.error });
-      }
-    } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ success: false, error: "Login failed: " + error.message });
-    }
-  });
-
-  app.post("/api/logout", async (req, res) => {
-    try {
-      req.session.destroy((err) => {
-        if (err) {
-          console.error("Logout error:", err);
-          res.status(500).json({ success: false, error: "Logout failed" });
-        } else {
-          res.json({ success: true });
-        }
-      });
-    } catch (error) {
-      console.error("Logout error:", error);
-      res.status(500).json({ success: false, error: "Logout failed" });
-    }
-  });
-
-  app.get("/api/me", async (req, res) => {
-    try {
-      const user = await getCurrentUser(req);
-      if (user) {
-        res.json({ 
-          id: user.id, 
-          username: user.username, 
-          credits: user.credits 
-        });
-      } else {
-        res.status(401).json({ error: "Not authenticated" });
-      }
-    } catch (error) {
-      console.error("Get user error:", error);
-      res.status(500).json({ error: "Failed to get user" });
-    }
-  });
-
-  // PayPal routes
-  app.get("/paypal/setup", async (req, res) => {
-    try {
-      await loadPaypalDefault(req, res);
-    } catch (error) {
-      console.error("PayPal setup error:", error);
-      res.status(500).json({ error: "PayPal configuration error" });
-    }
-  });
-
-  app.post("/paypal/order", async (req, res) => {
-    await createPaypalOrder(req, res);
-  });
-
-  app.post("/paypal/order/:orderID/capture", async (req, res) => {
-    await capturePaypalOrder(req, res);
-  });
-
-  // Separate endpoint for crediting user after payment verification
-  app.post("/api/verify-payment", async (req, res) => {
-    try {
-      const { orderID } = req.body;
-      const user = await getCurrentUser(req);
-      
-      if (!user) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-      
-      // Verify the payment with PayPal
-      const isPaymentVerified = await verifyPaypalTransaction(orderID);
-      
-      if (!isPaymentVerified) {
-        return res.status(400).json({ error: "Payment verification failed" });
-      }
-      
-      // Get the verified order details from PayPal - handled by verifyPaypalTransaction
-      // We don't need to directly access ordersController here since verification handles it
-      
-      // For now, default to basic package - in production, you'd get this from PayPal verification
-      const amount = "10.00"; // Default amount for basic package
-      
-      const creditMap = {
-        "5.00": 5000,
-        "10.00": 20000, 
-        "100.00": 500000,
-        "1000.00": 10000000
-      };
-      
-      const credits = creditMap[amount] || 20000;
-      
-      // Only credit after successful verification
-      await storage.updateUserCredits(user.id, user.credits + credits);
-      
-      res.json({
-        success: true,
-        credits_added: credits,
-        new_balance: user.credits + credits
-      });
-    } catch (error) {
-      console.error("Payment verification error:", error);
-      res.status(500).json({ error: "Failed to verify payment" });
-    }
-  });
-
-  // Chat endpoint with authentication
+  // Chat endpoint
   app.post("/api/chat", async (req, res) => {
     try {
       const { message, model } = chatRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       // Get conversation history for context
       const chatHistory = await storage.getChatMessages();
@@ -349,11 +96,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Instruction endpoint with authentication
+  // Instruction endpoint
   app.post("/api/instruction", async (req, res) => {
     try {
       const { instruction, model } = instructionRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       const documentContext = getFullDocumentContent();
       const fullPrompt = `Document Content: ${documentContext}\n\nInstruction: ${instruction}`;
@@ -397,11 +143,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Rewrite endpoint with authentication
+  // Rewrite endpoint
   app.post("/api/rewrite", async (req, res) => {
     try {
       const { originalText, instructions, model, chunkIndex, parentRewriteId } = rewriteRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       const fullRewrittenText = await generateRewrite(model, originalText, instructions);
       const rewrittenText = fullRewrittenText;
@@ -483,11 +228,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Passage explanation and discussion endpoints with authentication
+  // Passage explanation and discussion endpoints
   app.post("/api/passage-explanation", async (req, res) => {
     try {
       const { passage, model } = req.body;
-      const user = await getCurrentUser(req);
       
       if (!passage || !model) {
         return res.status(400).json({ error: "Missing required fields: passage, model" });
@@ -505,7 +249,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/passage-discussion", async (req, res) => {
     try {
       const { message, passage, model, conversationHistory } = req.body;
-      const user = await getCurrentUser(req);
       
       if (!message || !passage || !model) {
         return res.status(400).json({ error: "Missing required fields: message, passage, model" });
@@ -519,11 +262,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Quiz generation endpoint with authentication
+  // Quiz generation endpoint
   app.post("/api/generate-quiz", async (req, res) => {
     try {
       const { sourceText, instructions, chunkIndex, model } = quizRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       const fullQuiz = await generateQuiz(model, sourceText, instructions);
       const quiz = fullQuiz;
@@ -563,11 +305,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Study guide generation endpoint with authentication
+  // Study guide generation endpoint
   app.post("/api/generate-study-guide", async (req, res) => {
     try {
       const { sourceText, instructions, chunkIndex, model } = studyGuideRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       const fullStudyGuide = await generateStudyGuide(model, sourceText, instructions);
       const studyGuide = fullStudyGuide.guideContent;
@@ -606,11 +347,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Student test generation endpoint with authentication
+  // Student test generation endpoint
   app.post("/api/generate-student-test", async (req, res) => {
     try {
       const { sourceText, instructions, chunkIndex, model, questionTypes, questionCount } = studentTestRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
       
       const fullStudentTest = await generateStudentTest(model, sourceText, instructions, questionTypes, questionCount);
       console.log("Generated test content:", fullStudentTest.testContent.substring(0, 1500));
@@ -639,7 +379,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Podcast generation endpoint with authentication
+  // Podcast generation endpoint
   app.post("/api/generate-podcast", async (req, res) => {
     try {
       const { sourceText, mode, model, chunkIndex } = podcastRequestSchema.parse(req.body);
@@ -698,11 +438,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/submit-test", async (req, res) => {
     try {
       const { studentTestId, userAnswers, questionTypes } = submitTestRequestSchema.parse(req.body);
-      const user = await getCurrentUser(req);
-      
-      if (!user) {
-        return res.status(401).json({ error: "User not authenticated" });
-      }
       
       // Get the student test to extract correct answers
       const studentTest = await storage.getStudentTestById(studentTestId);
@@ -742,27 +477,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log("Starting advanced grading with AI support...");
       const gradeResult = await gradeTestAdvanced(userAnswers, correctAnswers, parsedQuestions, testContent);
       
-      // Save the test result
-      const testResult = await storage.createTestResult({
-        userId: user.id,
-        studentTestId,
-        userAnswers: JSON.stringify(userAnswers),
-        correctAnswers: JSON.stringify(correctAnswers),
-        score: gradeResult.score,
-        totalQuestions: gradeResult.totalQuestions,
-        correctCount: gradeResult.correctCount
-      });
-      
       res.json({ 
         testResult: {
-          id: testResult.id,
           score: gradeResult.score,
           totalQuestions: gradeResult.totalQuestions,
           correctCount: gradeResult.correctCount,
           userAnswers: userAnswers,
           correctAnswers: correctAnswers,
           feedback: gradeResult.feedback,
-          completedAt: testResult.completedAt
+          completedAt: new Date().toISOString()
         }
       });
     } catch (error) {

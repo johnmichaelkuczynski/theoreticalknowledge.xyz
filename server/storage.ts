@@ -1,4 +1,4 @@
-import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, podcasts, users, sessions, purchases, testResults, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type Podcast, type InsertPodcast, type User, type InsertUser, type Session, type InsertSession, type Purchase, type InsertPurchase, type TestResult, type InsertTestResult } from "@shared/schema";
+import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, podcasts, users, sessions, testResults, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type Podcast, type InsertPodcast, type User, type InsertUser, type Session, type InsertSession, type TestResult, type InsertTestResult } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
 
@@ -28,7 +28,6 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   getUserById(id: number): Promise<User | null>;
   getUserByUsername(username: string): Promise<User | null>;
-  updateUserCredits(userId: number, credits: number): Promise<User | null>;
   updateUserLastLogin(userId: number): Promise<void>;
   deleteUser(userId: number): Promise<void>;
   resetUserPassword(username: string, passwordHash: string): Promise<User | null>;
@@ -37,11 +36,6 @@ export interface IStorage {
   createSession(session: InsertSession): Promise<Session>;
   getSession(sessionId: string): Promise<Session | null>;
   deleteSession(sessionId: string): Promise<void>;
-  
-  // Purchase management
-  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
-  getPurchasesByUserId(userId: number): Promise<Purchase[]>;
-  updatePurchaseStatus(purchaseId: number, status: string): Promise<void>;
   
   // Test results management
   createTestResult(testResult: InsertTestResult): Promise<TestResult>;
@@ -61,7 +55,6 @@ export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private usersByUsername: Map<string, User>;
   private sessions: Map<string, Session>;
-  private purchases: Map<number, Purchase>;
   private currentChatId: number;
   private currentInstructionId: number;
   private currentRewriteId: number;
@@ -70,7 +63,6 @@ export class MemStorage implements IStorage {
   private currentStudentTestId: number;
   private currentPodcastId: number;
   private currentUserId: number;
-  private currentPurchaseId: number;
 
   constructor() {
     this.chatMessages = new Map();
@@ -83,7 +75,6 @@ export class MemStorage implements IStorage {
     this.users = new Map();
     this.usersByUsername = new Map();
     this.sessions = new Map();
-    this.purchases = new Map();
     this.currentChatId = 1;
     this.currentInstructionId = 1;
     this.currentRewriteId = 1;
@@ -92,7 +83,6 @@ export class MemStorage implements IStorage {
     this.currentStudentTestId = 1;
     this.currentPodcastId = 1;
     this.currentUserId = 1;
-    this.currentPurchaseId = 1;
   }
 
   async createChatMessage(insertMessage: InsertChatMessage): Promise<ChatMessage> {
@@ -235,12 +225,11 @@ export class MemStorage implements IStorage {
   // User management methods
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = this.currentUserId++;
-    // Give admin unlimited credits
-    const credits = insertUser.username === 'jmkuczynski' ? 999999999 : insertUser.credits;
     const user: User = {
       ...insertUser,
       id,
-      credits,
+      email: insertUser.email ?? null,
+      credits: insertUser.credits ?? 0,
       createdAt: new Date(),
       lastLogin: null,
     };
@@ -255,17 +244,6 @@ export class MemStorage implements IStorage {
 
   async getUserByUsername(username: string): Promise<User | null> {
     return this.usersByUsername.get(username) || null;
-  }
-
-  async updateUserCredits(userId: number, credits: number): Promise<User | null> {
-    const user = this.users.get(userId);
-    if (user) {
-      const updatedUser = { ...user, credits };
-      this.users.set(userId, updatedUser);
-      this.usersByUsername.set(user.username, updatedUser);
-      return updatedUser;
-    }
-    return null;
   }
 
   async updateUserLastLogin(userId: number): Promise<void> {
@@ -288,7 +266,7 @@ export class MemStorage implements IStorage {
   async resetUserPassword(username: string, passwordHash: string): Promise<User | null> {
     const user = this.usersByUsername.get(username);
     if (user) {
-      const updatedUser = { ...user, passwordHash, credits: 999999999 };
+      const updatedUser = { ...user, passwordHash };
       this.users.set(user.id, updatedUser);
       this.usersByUsername.set(username, updatedUser);
       return updatedUser;
@@ -321,31 +299,6 @@ export class MemStorage implements IStorage {
     this.sessions.delete(sessionId);
   }
 
-  // Purchase management methods
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const id = this.currentPurchaseId++;
-    const purchase: Purchase = {
-      ...insertPurchase,
-      id,
-      createdAt: new Date(),
-    };
-    this.purchases.set(id, purchase);
-    return purchase;
-  }
-
-  async getPurchasesByUserId(userId: number): Promise<Purchase[]> {
-    return Array.from(this.purchases.values())
-      .filter(purchase => purchase.userId === userId)
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  }
-
-  async updatePurchaseStatus(purchaseId: number, status: string): Promise<void> {
-    const purchase = this.purchases.get(purchaseId);
-    if (purchase) {
-      const updatedPurchase = { ...purchase, status };
-      this.purchases.set(purchaseId, updatedPurchase);
-    }
-  }
 }
 
 // Database Storage Implementation
@@ -461,13 +414,10 @@ export class DatabaseStorage implements IStorage {
     return podcast || null;
   }
 
-  // User management methods with admin support
+  // Legacy user records are retained for data preservation.
   async createUser(insertUser: InsertUser): Promise<User> {
-    // Give admin unlimited credits
-    const credits = insertUser.username === 'jmkuczynski' ? 999999999 : (insertUser.credits || 0);
     const [user] = await db.insert(users).values({
-      ...insertUser,
-      credits
+      ...insertUser
     }).returning();
     return user;
   }
@@ -479,14 +429,6 @@ export class DatabaseStorage implements IStorage {
 
   async getUserByUsername(username: string): Promise<User | null> {
     const [user] = await db.select().from(users).where(eq(users.username, username));
-    return user || null;
-  }
-
-  async updateUserCredits(userId: number, credits: number): Promise<User | null> {
-    const [user] = await db.update(users)
-      .set({ credits })
-      .where(eq(users.id, userId))
-      .returning();
     return user || null;
   }
 
@@ -502,7 +444,7 @@ export class DatabaseStorage implements IStorage {
 
   async resetUserPassword(username: string, passwordHash: string): Promise<User | null> {
     const [user] = await db.update(users)
-      .set({ passwordHash, credits: 999999999 })
+      .set({ passwordHash })
       .where(eq(users.username, username))
       .returning();
     return user || null;
@@ -527,28 +469,6 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSession(sessionId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.id, sessionId));
-  }
-
-  // Purchase management methods
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const [purchase] = await db.insert(purchases).values({
-      ...insertPurchase,
-      status: insertPurchase.status || "pending",
-      paypalOrderId: insertPurchase.paypalOrderId ?? null
-    }).returning();
-    return purchase;
-  }
-
-  async getPurchasesByUserId(userId: number): Promise<Purchase[]> {
-    return await db.select().from(purchases)
-      .where(eq(purchases.userId, userId))
-      .orderBy(desc(purchases.createdAt));
-  }
-
-  async updatePurchaseStatus(purchaseId: number, status: string): Promise<void> {
-    await db.update(purchases)
-      .set({ status })
-      .where(eq(purchases.id, purchaseId));
   }
 
   // Test results management methods

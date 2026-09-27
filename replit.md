@@ -1,5 +1,11 @@
 # Philosophical Learning Platform
 
+## Current product behavior (September 2026)
+- Reading comes first: the instruction and chat panels start minimized. The chat panel's width and height, and its message input height, must be continuously adjustable by dragging; do not replace these with preset-only sizes.
+- The book is public. The former account, PayPal, and credit system is retired; do not reactivate the old routes or display a credit balance. Legacy user and purchase database columns remain only to preserve existing data. A future login/payment system will be a separate implementation.
+- The Contact Us link goes to contact@zhisystems.ai.
+- Older entries below describe historical work and may conflict with this current behavior.
+
 ## Overview
 
 An advanced philosophical learning platform leveraging cutting-edge AI technologies to create an engaging, personalized educational experience. The platform is now ready for integration with any philosophical text or book content.
