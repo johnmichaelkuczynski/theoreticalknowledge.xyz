@@ -22,6 +22,8 @@ import type { AIModel } from "@shared/schema";
 export default function LivingBook() {
   const [selectedModel, setSelectedModel] = useState<AIModel>("openai");
   const [mathMode, setMathMode] = useState<boolean>(true);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatWide, setChatWide] = useState(false);
   const [questionFromSelection, setQuestionFromSelection] = useState<string>("");
   const [selectedTextForChat, setSelectedTextForChat] = useState<string>("");
   const [rewriteModalOpen, setRewriteModalOpen] = useState(false);
@@ -261,12 +263,12 @@ export default function LivingBook() {
         </div>
       </header>
 
-      <div className="flex max-w-none w-full main-content-with-bottom-bar">
+      <div className="flex max-w-none w-full">
         <div className="w-20 md:w-60 flex-shrink-0">
           <NavigationSidebar />
         </div>
 
-        <main className="flex-1 max-w-none md:max-w-5xl px-1 md:px-4">
+        <main className="min-w-0 flex-1 max-w-none px-1 md:px-4">
           <DocumentContent
             mathMode={mathMode}
             onQuestionFromSelection={handleQuestionFromSelection}
@@ -279,15 +281,18 @@ export default function LivingBook() {
           />
         </main>
 
-        <div className="w-4 md:w-96 flex-shrink-0">
-          <ChatInterface
-            selectedModel={selectedModel}
-            mathMode={mathMode}
-            selectedText={selectedTextForChat}
-            onSelectedTextUsed={() => setSelectedTextForChat("")}
-          />
-        </div>
       </div>
+
+      <ChatInterface
+        selectedModel={selectedModel}
+        mathMode={mathMode}
+        selectedText={selectedTextForChat}
+        onSelectedTextUsed={() => setSelectedTextForChat("")}
+        isOpen={chatOpen}
+        onOpenChange={setChatOpen}
+        isWide={chatWide}
+        onToggleWidth={() => setChatWide((wide) => !wide)}
+      />
 
       <InstructionInterface
         selectedModel={selectedModel}
